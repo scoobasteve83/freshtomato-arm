@@ -989,6 +989,17 @@ init_nflash_mtd_partitions(hndnand_t *nfl, struct mtd_info *mtd, size_t size)
 			 nvram_match("boardrev", "0x1601")) {
 			bcm947xx_nflash_parts[nparts].size += 0x5200000;
 		}
+		/* Linksys EA6900 (stock & Xwrt-Vortex CFE): pin linux MTD to 112MB */
+		else if (nvram_match("boardtype", "0xD646") &&
+			 nvram_match("boardrev", "0x1100")) {
+			bcm947xx_nflash_parts[nparts].size = 0x7000000;
+		}
+		/* Linksys EA6900 (Asus/XVortex CFE) */
+		else if (nvram_match("boardnum", "01") &&
+			 nvram_match("boardtype", "0xD646") &&
+			 nvram_match("boardrev", "0x1100")) {
+			bcm947xx_nflash_parts[nparts].size += 0x5200000;
+		}
 #ifdef CONFIG_SMP
 		/* AC1450, R6300V2 / R6250 */
 		/* Stock R6250 is 0x2180000 */

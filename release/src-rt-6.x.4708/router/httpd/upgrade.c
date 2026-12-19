@@ -14,7 +14,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <sys/stat.h>
-#include <sys/statfs.h>
+#include <sys/statvfs.h>
 #include <typedefs.h>
 #include <sys/reboot.h>
 
@@ -48,14 +48,14 @@ static int wait_upgrade_service(const char *action, int timeout)
 
 static int firmware_tmp_space_ok(unsigned long image_len)
 {
-	struct statfs fs;
+	struct statvfs fs;
 	unsigned long long available;
 	unsigned long long needed;
 
-	if (statfs("/tmp", &fs) != 0)
+	if (statvfs("/tmp", &fs) != 0)
 		return 0;
 
-	available = (unsigned long long)fs.f_bavail * (unsigned long long)fs.f_bsize;
+	available = (unsigned long long)fs.f_bavail * (unsigned long long)fs.f_frsize;
 	needed = (unsigned long long)image_len + FIRMWARE_TMP_RESERVE;
 
 	return (available >= needed);
@@ -165,6 +165,10 @@ void wi_upgrade(char *url, int len, char *boundary)
 		goto ERROR;
 	}
 
+	prepare_upgrade();
+	system("mount -o remount,size=160M /tmp 2>/dev/null");
+
+	system("mount -o remount,size=160M /tmp 2>/dev/null");
 	if (!firmware_tmp_space_ok(image_len)) {
 		error = "Not enough free memory to stage firmware image";
 		goto ERROR;

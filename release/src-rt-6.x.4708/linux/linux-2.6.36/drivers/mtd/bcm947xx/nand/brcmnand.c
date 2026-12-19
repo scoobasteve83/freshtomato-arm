@@ -800,6 +800,17 @@ init_brcmnand_mtd_partitions(struct mtd_info *mtd, uint64_t size)
 			 nvram_match("boardrev", "0x1601")) {
 		     offset = 0x7280000;
 		}
+		/* Linksys EA6900 (stock & Xwrt-Vortex CFE) */
+		else if (nvram_match("boardtype", "0xD646") &&
+			 nvram_match("boardrev", "0x1100")) {
+		     offset = 0x7180000;
+		}
+		/* Linksys EA6900 (Asus/XVortex CFE) */
+		else if (nvram_match("boardnum", "01") &&
+			 nvram_match("boardtype", "0xD646") &&
+			 nvram_match("boardrev", "0x1100")) {
+		     offset = 0x7180000;
+		}
 #ifdef CONFIG_SMP
 		/* R6300V2 and R6250 */
 		else if (nvram_match("boardnum","679") &&
