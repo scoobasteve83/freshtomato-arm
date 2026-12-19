@@ -21,7 +21,7 @@
 /* Maximum firmware image size: 64MB. Rejects absurdly large uploads
  * before allocating memory or touching flash.
  */
-#define FIRMWARE_MAX_SIZE	(64 * 1024 * 1024)
+#define FIRMWARE_MAX_SIZE	(112 * 1024 * 1024)
 #define FIRMWARE_TMP_RESERVE	(1 * 1024 * 1024)
 
 /* needed by logmsg() */

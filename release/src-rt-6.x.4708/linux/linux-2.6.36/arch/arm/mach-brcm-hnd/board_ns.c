@@ -987,7 +987,7 @@ init_nflash_mtd_partitions(hndnand_t *nfl, struct mtd_info *mtd, size_t size)
 		else if (nvram_match("boardnum", "32") &&
 			 nvram_match("boardtype", "0x0646") &&
 			 nvram_match("boardrev", "0x1601")) {
-			bcm947xx_nflash_parts[nparts].size += 0x1200000;
+			bcm947xx_nflash_parts[nparts].size += 0x5200000;
 		}
 #ifdef CONFIG_SMP
 		/* AC1450, R6300V2 / R6250 */

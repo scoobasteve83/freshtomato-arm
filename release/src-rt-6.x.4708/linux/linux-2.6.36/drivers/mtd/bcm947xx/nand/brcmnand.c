@@ -798,7 +798,7 @@ init_brcmnand_mtd_partitions(struct mtd_info *mtd, uint64_t size)
 		else if (nvram_match("boardnum", "32") &&
 			 nvram_match("boardtype", "0x0646") &&
 			 nvram_match("boardrev", "0x1601")) {
-		     offset = 0x3200000;
+		     offset = 0x7280000;
 		}
 #ifdef CONFIG_SMP
 		/* R6300V2 and R6250 */
