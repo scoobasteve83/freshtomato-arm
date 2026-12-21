@@ -792,7 +792,7 @@ init_brcmnand_mtd_partitions(struct mtd_info *mtd, uint64_t size)
 		if (nvram_match("boardnum", "32") &&
 		    nvram_match("boardtype", "0x0665") &&
 		    nvram_match("boardrev", "0x1301")) {
-		    offset = 0x2240000;
+		    offset = 0x7280000;
 		}
 		/* R6400, R6400v2, R6700v3 and XR300 */
 		else if (nvram_match("boardnum", "32") &&
