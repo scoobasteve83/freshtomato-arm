@@ -21,7 +21,7 @@
 <script src="wireless.js?r=@GIT_HASH@"></script>
 <script>
 
-//	<% nvram("dhcp_lease,dhcpd_startip,dhcpd_endip,lan_dhcp,lan_gateway,lan_ipaddr,lan_netmask,lan_proto,lan_state,lan_desc,lan_invert,wl_security_mode,wl_wds_enable,wl_channel,wl_closed,wl_crypto,wl_key,wl_key1,wl_key2,wl_key3,wl_key4,wl_clap_hwaddr,wl_lazywds,wl_mode,wl_net_mode,wl_passphrase,wl_radio,wl_radius_ipaddr,wl_radius_port,wl_ssid,wl_wds,wl_wep_bit,wl_wpa_gtk_rekey,wl_wpa_psk,wl_radius_key,wl_auth,wl_hwaddr,t_features,wl_nbw_cap,wl_nctrlsb,wl_nband,wl_phytype,lan_ifname,lan_stp,cstats_enable,wan_proto,wan_weight,wan_modem_type,wan_modem_pin,wan_modem_dev,wan_modem_init,wan_modem_apn,wan_modem_speed,wan_modem_band,wan_modem_roam,wan_ppp_username,wan_ppp_passwd,wan_ppp_service,wan_l2tp_server_ip,wan_pptp_dhcp,wan_ipaddr,wan_netmask,wan_gateway,wan_pptp_server_ip,wan_ppp_custom,wan_ppp_demand,wan_ppp_idletime,wan_ppp_demand_dnsip,wan_ppp_redialperiod,wan_pppoe_lei,wan_pppoe_lef,wan_mtu_enable,wan_mtu,wan_ppp_mlppp,wan_modem_ipaddr,wan_sta,wan_dns,wan_dns_auto,wan_ifnameX,wan_ckmtd,wan_ck_pause,mwan_num,mwan_cktime,mwan_ckdst,mwan_tune_gc,wan_hilink_ip,wan_status_script,dnscrypt_proxy,dnscrypt_priority,stubby_proxy,stubby_priority,dhcp_moveip,smart_connect_x"); %>
+//	<% nvram("dhcp_lease,dhcpd_startip,dhcpd_endip,lan_dhcp,lan_gateway,lan_ipaddr,lan_netmask,lan_proto,lan_state,lan_desc,lan_invert,wl_security_mode,wl_wds_enable,wl_channel,wl_closed,wl_crypto,wl_key,wl_key1,wl_key2,wl_key3,wl_key4,wl_clap_hwaddr,wl_lazywds,wl_mode,wl_net_mode,wl_passphrase,wl_radio,wl_radius_ipaddr,wl_radius_port,wl_ssid,wl_wds,wl_wep_bit,wl_wpa_gtk_rekey,wl_wpa_psk,wl_radius_key,wl_auth,wl_hwaddr,t_features,wl_nbw_cap,wl_nctrlsb,wl_nband,wl_phytype,lan_ifname,lan_stp,cstats_enable,wan_proto,wan_weight,wan_modem_type,wan_modem_pin,wan_modem_dev,wan_modem_init,wan_modem_apn,wan_modem_speed,wan_modem_band,wan_modem_roam,wan_ppp_username,wan_ppp_passwd,wan_ppp_service,wan_l2tp_server_ip,wan_pptp_dhcp,wan_ipaddr,wan_netmask,wan_gateway,wan_pptp_server_ip,wan_ppp_custom,wan_ppp_demand,wan_ppp_idletime,wan_ppp_demand_dnsip,wan_ppp_redialperiod,wan_pppoe_lei,wan_pppoe_lef,wan_mtu_enable,wan_mtu,wan_ppp_mlppp,wan_modem_ipaddr,wan_sta,wan_dns,wan_dns_auto,wan_ifnameX,wan_ckmtd,wan_ck_pause,mwan_num,mwan_cktime,mwan_ckdst,mwan_tune_gc,wan_hilink_ip,wan_status_script,dnscrypt_proxy,dnscrypt_priority,stubby_proxy,stubby_priority,dhcp_moveip,smart_connect_x,ctrld_proxy,ctrld_priority"); %>
 
 var sta_list = [];
 function refresh_sta_list() {
@@ -377,16 +377,6 @@ lg.verifyFields = function(row, quiet) {
 
 	return ok;
 }
-
-W('<style>\n');
-for (var u = 0; u < wl_ifaces.length; ++u) {
-	W('#spin'+wl_unit(u)+', \n');
-}
-W('#spin {\n');
-W('display:none;\n');
-W('vertical-align:middle;\n');
-W('}\n');
-W('<\/style>\n');
 
 var xob = null;
 var cmd = null;
@@ -1082,8 +1072,6 @@ function verifyFields(focused, quiet) {
 /* BCMWL6-END */
 			case 'sta':
 				wl_vis[uidx]._f_wl_bcast = 0;
-				/* wl_vis[uidx]._wl_channel = 0; */
-				/* wl_vis[uidx]._wl_nbw_cap = 0; */
 				vis['_wan_modem_ipaddr'] = 0;
 /* RTNPLUS-BEGIN */
 				if (!E('_f_wl'+u+'_radio').checked) /* WL is disabled */
@@ -1217,9 +1205,8 @@ REMOVE-END */
 		}
 		else {
 			E('_wan'+u+'_dns_auto').options[0].disabled = 0;
-			/* disable DNS and set to Auto if dnscrypt/Stubby with No-Resolv is enabled (except for static proto) */
-			if ((nvram.dnscrypt_proxy == '1' && nvram.dnscrypt_priority == '2') || (nvram.stubby_proxy == '1' && nvram.stubby_priority == '2')) {
-				E('_wan'+u+'_dns_auto').value = '1';
+			/* Disable editing without changing the saved Auto/Manual selection. */
+			if (encryptedDnsNoResolv()) {
 				E('_wan'+u+'_dns_auto').disabled = 1;
 				elem.display(E('dns'+u+'_faq'), 1);
 			}
@@ -1229,7 +1216,7 @@ REMOVE-END */
 			}
 		}
 		/* hide dns1/dns2 when set to auto or invisible */
-		if ((PR('_wan'+u+'_dns_auto').style.display == 'none') || (E('_wan'+u+'_dns_auto').value == '1')) {
+		if ((PR('_wan'+u+'_dns_auto').style.display == 'none') || E('_wan'+u+'_dns_auto').disabled || (E('_wan'+u+'_dns_auto').value == '1')) {
 			PR('_f_wan'+u+'_dns_1').style.display = 'none';
 			PR('_f_wan'+u+'_dns_2').style.display = 'none';
 		}
@@ -1265,6 +1252,8 @@ REMOVE-END */
 			u = wl_unit(uidx);
 			wmode = E('_f_wl'+u+'_mode').value;
 			sm2 = E('_wl'+u+'_security_mode').value;
+
+			if (/^(sta|wet|psta)$/.test(wmode)) E('_wl'+u+'_net_mode').value = 'mixed';
 
 			/* --- N standard does not support WPA+TKIP --- */
 			a = E('_wl'+u+'_crypto');
@@ -1424,7 +1413,8 @@ REMOVE-END */
 			}
 
 			/* length */
-			a = [['_ssid', 1], ['_radius_key', 1]];
+			if (wl_vis[uidx]._wl_ssid && !v_ssid(E('_wl'+u+'_ssid'), quiet || !ok)) ok = 0;
+			a = [['_radius_key', 1]];
 			for (i = a.length - 1; i >= 0; --i) {
 				v = a[i];
 				if ((wl_vis[uidx]['_wl'+v[0]]) && (!v_length('_wl'+u+v[0], quiet || !ok, v[1], E('_wl'+u+v[0]).maxlength))) ok = 0;
@@ -1539,8 +1529,19 @@ REMOVE-END */
 	for (uidx = 0; uidx < wl_ifaces.length; ++uidx) {
 		if (wl_sunit(uidx) < 0) {
 			u = wl_unit(uidx);
-
+			scanNetworkState(u);
 			wmode = E('_f_wl'+u+'_mode');
+			if (/^(sta|wet|psta)$/.test(wmode.value)) {
+				['net_mode', 'channel', 'nbw_cap'].forEach(function(field) {
+					PR('_wl'+u+'_'+field).style.display = 'none';
+				});
+				PR('_f_wl'+u+'_nctrlsb').style.display = 'none';
+				PR('_f_wl'+u+'_bcast').style.display = 'none';
+			}
+/* RTNPLUS-BEGIN */
+			PR('_f_wl'+u+'_clap_hwaddr').style.display = /^(sta|wet|psta)$/.test(wmode.value) ? 'table-row' : 'none';
+			E('_f_wl'+u+'_clap_hwaddr').disabled = !/^(sta|wet|psta)$/.test(wmode.value) || !E('_f_wl'+u+'_radio').checked;
+/* RTNPLUS-END */
 /* RTAC-BEGIN */
 			wmode.options[2].disabled = 1;
 /* RTAC-END */
@@ -1581,15 +1582,16 @@ function pre_submit(s) {
 		return;
 
 	cmd = new XmlHttp();
-	cmd.onCompleted = function(text, xml) {
-		eval(text);
-		cmd = null;
-	}
-	cmd.onError = function(x) {
+	cmd.onCompleted = cmd.onError = function() {
 		cmd = null;
 	}
 
 	cmd.post('shell.cgi', 'action=execute&command='+escapeCGI(s.replace(/\r/g, '')));
+}
+
+function encryptedDnsNoResolv() {
+	var backend = encryptedDnsBackend(nvram);
+	return backend && backend.priority == 2;
 }
 
 function save() {
@@ -1643,6 +1645,12 @@ function save() {
 			}
 
 			E('_wl'+u+'_nband').value = selectedBand(uidx);
+
+			if (/^(sta|wet|psta)$/.test(wmode)) {
+				E('_wl'+u+'_net_mode').value = 'mixed';
+				E('_wl'+u+'_channel').value = '0';
+				E('_wl'+u+'_net_mode').disabled = E('_wl'+u+'_channel').disabled = false;
+			}
 
 			if (wmode == 'apwds')
 				E('_wl'+u+'_mode').value = 'ap';
@@ -1916,7 +1924,12 @@ REMOVE-END */
 				s += 'nvram set wan'+u+'_proto="disabled"\n';
 		}
 
-		if (fom['wan'+u+'_dns_auto'].value == '1')
+		/* No-Resolv disables DNS editing, not the saved preference. */
+		if ((fom['wan'+u+'_proto'].value != 'disabled') && (fom['wan'+u+'_proto'].value != 'static') && encryptedDnsNoResolv()) {
+			fom['wan'+u+'_dns_auto'].value = nvram['wan'+u+'_dns_auto'];
+			fom['wan'+u+'_dns'].value = nvram['wan'+u+'_dns'];
+		}
+		else if (fom['wan'+u+'_dns_auto'].value == '1')
 			fom['wan'+u+'_dns'].value = '';
 		else
 			fom['wan'+u+'_dns'].value = joinAddr([fom['f_wan'+u+'_dns_1'].value, fom['f_wan'+u+'_dns_2'].value]);
@@ -1933,12 +1946,15 @@ REMOVE-END */
 	}
 	e.innerHTML = c;
 
-	fom.wan_dns.value = joinAddr([fom.f_dns_1.value, fom.f_dns_2.value]); /* get static dns */
-	for (uidx = 1; uidx <= curr_mwan_num; ++uidx) {
-		u = (uidx > 1) ? uidx : '';
-		if (fom['wan'+u+'_proto'].value != 'disabled') {
-			fom.wan_dns.value = joinAddr([fom.f_wan_dns_1.value, fom.f_wan_dns_2.value]);
-			break;
+	/* Preserve wan_dns when No-Resolv disables DNS editing on the primary WAN. */
+	if (fom.wan_proto.value == 'disabled' || fom.wan_proto.value == 'static' || !encryptedDnsNoResolv()) {
+		fom.wan_dns.value = joinAddr([fom.f_dns_1.value, fom.f_dns_2.value]); /* get static dns */
+		for (uidx = 1; uidx <= curr_mwan_num; ++uidx) {
+			u = (uidx > 1) ? uidx : '';
+			if (fom['wan'+u+'_proto'].value != 'disabled') {
+				fom.wan_dns.value = joinAddr([fom.f_wan_dns_1.value, fom.f_wan_dns_2.value]);
+				break;
+			}
 		}
 	}
 
@@ -2134,7 +2150,7 @@ function init() {
 			{ title: 'Gateway', name: 'wan'+u+'_gateway', type: 'text', maxlen: 15, size: 17, value: nvram['wan'+u+'_gateway'] },
 			{ title: 'PPTP Gateway', name: 'wan'+u+'_pptp_server_ip', type: 'text', maxlen: 128, size: 64, value: nvram['wan'+u+'_pptp_server_ip'] },
 			{ title: 'Options', name: 'wan'+u+'_ppp_custom', type: 'text', maxlen: 256, size: 64, value: nvram['wan'+u+'_ppp_custom'] },
-			{ title: 'DNS Server', name: 'wan'+u+'_dns_auto', type: 'select', options: [['1','Auto'],['0','Manual']], suffix: '&nbsp; <small id="dns'+u+'_faq">inactive when using dncrypt-proxy/Stubby with No-Resolv option<\/small>', value: nvram['wan'+u+'_dns_auto']},
+			{ title: 'DNS Server', name: 'wan'+u+'_dns_auto', type: 'select', options: [['1','Auto'],['0','Manual']], suffix: '&nbsp; <small id="dns'+u+'_faq">saved setting is inactive for standard DNS with encrypted DNS set to No-Resolv<\/small>', value: nvram['wan'+u+'_dns_auto']},
 			{ title: 'DNS 1', indent: 2, name: 'f_wan'+u+'_dns_1', type: 'text', maxlen: 21, size: 17, value: dns[0] || '0.0.0.0' },
 			{ title: 'DNS 2', indent: 2, name: 'f_wan'+u+'_dns_2', type: 'text', maxlen: 21, size: 17, value: dns[1] || '0.0.0.0' },
 			{ title: 'Connect Mode', name: 'wan'+u+'_ppp_demand', type: 'select', options: [['1','Connect On Demand'],['0','Keep Alive']],
@@ -2268,13 +2284,16 @@ function init() {
 				{ title: 'Wireless Network Mode', name: 'wl'+u+'_net_mode', type: 'select',
 					value: (nvram['wl'+u+'_net_mode'] == 'disabled') ? 'mixed' : nvram['wl'+u+'_net_mode'],
 					options: [], prefix: '<span id="__wl'+u+'_net_mode">', suffix: '<\/span>' },
-				{ title: 'SSID', name: 'wl'+u+'_ssid', type: 'text', maxlen: 32, size: 34, value: nvram['wl'+u+'_ssid'] },
-				{ title: 'Broadcast', indent: 2, name: 'f_wl'+u+'_bcast', type: 'checkbox', value: (nvram['wl'+u+'_closed'] == '0') },
-				{ title: 'Channel', name: 'wl'+u+'_channel', type: 'select', options: ghz[uidx], prefix: '<span id="__wl'+u+'_channel">', suffix: '<\/span> <input type="button" id="_f_wl'+u+'_scan" value="Scan" onclick="scanButton('+u+')"> <img src="spin.svg" alt="" id="spin'+u+'">',
+				{ title: 'Broadcast SSID', indent: 2, name: 'f_wl'+u+'_bcast', type: 'checkbox', value: (nvram['wl'+u+'_closed'] == '0') },
+				{ title: 'SSID', indent: 2, name: 'wl'+u+'_ssid', type: 'text', maxlen: 32, size: 34, attrib: 'oninput="scanNetworkState(\''+u+'\')"', value: nvram['wl'+u+'_ssid'], prefix: '<span style="display:inline-block;position:relative;vertical-align:middle">', suffix: scanNetworkControls(u, false) },
+/* RTNPLUS-BEGIN */
+				{ title: 'BSSID lock', indent: 2, name: 'f_wl'+u+'_clap_hwaddr', type: 'text', maxlen: 17, size: 20, value: nvram['wl'+u+'_clap_hwaddr'], prefix: '<span style="display:inline-block;position:relative;vertical-align:middle">', suffix: scanNetworkControls(u, true) },
+/* RTNPLUS-END */
+				{ title: 'Channel', indent: 2, name: 'wl'+u+'_channel', type: 'select', options: ghz[uidx], prefix: '<span style="display:inline-block;position:relative;vertical-align:middle"><span id="__wl'+u+'_channel">', suffix: '<\/span><select id="_f_wl'+u+'_channel-list" class="wireless-scan" style="display:none"><\/select><\/span> <input type="button" style="vertical-align:middle" id="_f_wl'+u+'_scan" value="Scan" onclick="scanButton('+u+')">'+scanSpinner('spin'+u),
 					value: nvram['wl'+u+'_channel'] },
-				{ title: 'Channel Width', name: 'wl'+u+'_nbw_cap', type: 'select', options: [],
+				{ title: 'Channel Width', indent: 2, name: 'wl'+u+'_nbw_cap', type: 'select', options: [],
 					value: nvram['wl'+u+'_nbw_cap'], prefix: '<span id="__wl'+u+'_nbw_cap">', suffix: '<\/span>' },
-				{ title: 'Control Sideband', name: 'f_wl'+u+'_nctrlsb', type: 'select', options: [['lower','Lower'],['upper','Upper']],
+				{ title: 'Control Sideband', indent: 2, name: 'f_wl'+u+'_nctrlsb', type: 'select', options: [['lower','Lower'],['upper','Upper']],
 					value: nvram['wl'+u+'_nctrlsb'] == 'none' ? 'lower' : nvram['wl'+u+'_nctrlsb'] },
 				null,
 				{ title: 'Security', name: 'wl'+u+'_security_mode', type: 'select',
@@ -2311,10 +2330,7 @@ function init() {
 						suffix: '<input type="radio" onchange="verifyFields(this,1)" onclick="verifyFields(this,1)" name="f_wl'+u+'_wepidx" id="_f_wl'+u+'_wepidx_'+i+'" value="'+i+'"'+((nvram['wl'+u+'_key'] == i) ? ' checked="checked">' : '>'),
 						value: nvram['wl'+u+'_key'+i] });
 			}
-/* RTNPLUS-BEGIN */
-			f.push(null, { title: 'AP MAC Address to connect', name: 'f_wl'+u+'_clap_hwaddr', type: 'text', maxlen: 17, size: 20, value: nvram['wl'+u+'_clap_hwaddr'], suffix: ' <small>(usually empty/not needed)<\/small>' } );
-/* RTNPLUS-END */
-			f.push(null, { title: 'WDS', name: 'f_wl'+u+'_lazywds', type: 'select', options: [['0','Link With...'],['1','Automatic']], value: nvram['wl'+u+'_lazywds'] } );
+			f.push(null, { title: 'WDS Peering Policy', name: 'f_wl'+u+'_lazywds', type: 'select', options: [['0','Restricted'],['1','Open']], value: nvram['wl'+u+'_lazywds'] } );
 
 			var wds = nvram['wl'+u+'_wds'].split(/\s+/);
 			for (i = 0; i < 10; i += 2) {

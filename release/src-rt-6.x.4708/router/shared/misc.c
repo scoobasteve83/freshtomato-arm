@@ -797,6 +797,22 @@ int get_default_wan_phy_port(void)
 {
 	const char *router_name = nvram_safe_get("t_fix1");
 	int i;
+
+#ifndef TCONFIG_BCMARM
+	/*
+	 * WRT54G/GS/GL boards (0x0467, except WHR-G54S boardrev 0x13)
+	 * have their dedicated WAN jack on switch port 4. The VLAN GUI
+	 * already uses this boardtype/revision mapping. Do not depend on
+	 * t_fix1 here: a missing model-name match would wrongly select
+	 * port 0 and shift the port-state and VLAN captions.
+	 *
+	 * Keep this independent of WAN0 enable state and vlanXports, so
+	 * reassigning the WAN jack cannot move the physical display slots.
+	 */
+	if ((strtoul(nvram_safe_get("boardtype"), NULL, 0) == 0x0467) && (strtoul(nvram_safe_get("boardrev"), NULL, 0) != 0x13))
+		return 4;
+#endif
+
 #ifdef TCONFIG_BCMARM
 	/* ARM routers with WAN on Port 4 */
 	/* t_fix1 contains only the model name, not the manufacturer prefix. */
@@ -1076,6 +1092,141 @@ state:
 	return up;
 }
 
+#ifdef TCONFIG_DNSCRYPT
+int dnscrypt_cache_ready(void)
+{
+	struct stat st;
+
+	if (!mkdir(DNSCRYPT_DIR, 0700))
+		return 1;
+
+	return !lstat(DNSCRYPT_DIR, &st) && S_ISDIR(st.st_mode) && st.st_uid == geteuid() && !(st.st_mode & 0077);
+}
+
+const char *dnscrypt_list_path(void)
+{
+	if (f_exists(DNSCRYPT_LIST_ALT))
+		return DNSCRYPT_LIST_ALT;
+
+	return f_exists(DNSCRYPT_LIST_CACHE) && dnscrypt_cache_ready() ? DNSCRYPT_LIST_CACHE : "/etc/dnscrypt-resolvers.csv";
+}
+
+/* name<address<provider<public key<DNSSEC<no logs */
+static int dnscrypt_parse(const char *name, const char *data, dnscrypt_saved_t *s)
+{
+	char *p, *id;
+	size_t i, n;
+
+	if (!str_isalnum_extra(name, "._-", 1, 40) || strlcpy(s->data, data, sizeof(s->data)) >= sizeof(s->data))
+		return 0;
+
+	p = s->data;
+	id = strsep(&p, "<");
+	s->address = strsep(&p, "<");
+	s->provider = strsep(&p, "<");
+	s->key = strsep(&p, "<");
+	s->dnssec = strsep(&p, "<");
+	s->nolog = strsep(&p, "<");
+	if (!s->nolog || p || strcmp(id, name) ||
+	    !*s->address || strlen(s->address) > 53 || s->address[strspn(s->address, "0123456789abcdefABCDEF.:[]")] ||
+	    !str_isalnum_extra(s->provider, "._-", 1, 253) ||
+	    (strcmp(s->dnssec, "yes") && strcmp(s->dnssec, "no")) ||
+	    (strcmp(s->nolog, "yes") && strcmp(s->nolog, "no")))
+		return 0;
+
+	n = strlen(s->key);
+	if (n != 64 && n != 79)
+		return 0;
+	for (i = 0; i < n; ++i) {
+		if (n == 79 && i % 5 == 4) {
+			if (s->key[i] != ':')
+				return 0;
+		}
+		else if (!isxdigit((unsigned char)s->key[i]))
+			return 0;
+	}
+	return 1;
+}
+
+int dnscrypt_saved(const char *name, dnscrypt_saved_t *s)
+{
+	return dnscrypt_parse(name, nvram_safe_get("dnscrypt_resolver_data"), s);
+}
+
+/* Resolve the submitted name locally. Never accept a key from the form.
+ * An unrelated Save after reboot must not restore an older ROM key */
+int dnscrypt_snapshot(const char *name, char *out)
+{
+	dnscrypt_saved_t saved;
+	char line[512], *col[14], *p;
+	FILE *fp;
+	int i, n, ok;
+
+	*out = 0;
+	if (f_exists(DNSCRYPT_LIST_ALT) || (nvram_match("dnscrypt_resolver", name) && dnscrypt_saved(name, &saved)))
+		return 1;
+
+	if (!(fp = fopen(dnscrypt_list_path(), "r")))
+		return 0;
+
+	ok = 0;
+	if (fgets(line, sizeof(line), fp)) {
+		while (fgets(line, sizeof(line), fp)) {
+			p = line;
+			for (i = 0; i < 14 && p; ++i)
+				col[i] = strsep(&p, ",");
+			if (i != 14 || p || strcmp(col[0], name))
+				continue;
+
+			n = snprintf(out, DNSCRYPT_DATA_SIZE, "%s<%s<%s<%s<%s<%s", name, col[10], col[11], col[12], col[7], col[8]);
+			ok = n > 0 && n < DNSCRYPT_DATA_SIZE && dnscrypt_parse(name, out, &saved);
+			break;
+		}
+	}
+	fclose(fp);
+
+	return ok;
+}
+#endif /* TCONFIG_DNSCRYPT */
+
+/* DNS backend priority: DNSCrypt, Stubby, ctrld; do not change NVRAM */
+int dns_backend_active(void)
+{
+#ifdef TCONFIG_DNSCRYPT
+	if (nvram_get_int("dnscrypt_proxy"))
+		return DNS_BACKEND_DNSCRYPT;
+#endif
+#ifdef TCONFIG_STUBBY
+	if (nvram_get_int("stubby_proxy"))
+		return DNS_BACKEND_STUBBY;
+#endif
+#ifdef TCONFIG_CTRLD
+	if (nvram_get_int("ctrld_proxy"))
+		return DNS_BACKEND_CTRLD;
+#endif
+	return DNS_BACKEND_NONE;
+}
+
+int dns_backend_no_resolv(void)
+{
+	switch (dns_backend_active()) {
+#ifdef TCONFIG_DNSCRYPT
+	case DNS_BACKEND_DNSCRYPT:
+		return nvram_match("dnscrypt_priority", "2");
+#endif
+#ifdef TCONFIG_STUBBY
+	case DNS_BACKEND_STUBBY:
+		return nvram_match("stubby_priority", "2");
+#endif
+#ifdef TCONFIG_CTRLD
+	case DNS_BACKEND_CTRLD:
+		return nvram_match("ctrld_priority", "2");
+#endif
+	default:
+		return 0;
+	}
+}
+
 const dns_list_t *get_dns(char *prefix)
 {
 	static dns_list_t dns;
@@ -1094,17 +1245,7 @@ const dns_list_t *get_dns(char *prefix)
 		snprintf(s, sizeof(s), " %s", prefix_nvram_get(prefix, "get_dns", tmp, sizeof(tmp)));
 	else {
 		strlcpy(s, prefix_nvram_get(prefix, "dns", tmp, sizeof(tmp)), sizeof(s));
-		if ((!prefix_nvram_get_int(prefix, "addget", tmp, sizeof(tmp)))
-#ifdef TCONFIG_DNSCRYPT
-		    || (nvram_get_int("dnscrypt_proxy") && nvram_get_int("dnscrypt_priority") == 2) /* just to be sure */
-#endif
-#ifdef TCONFIG_STUBBY
-		    || (nvram_get_int("stubby_proxy") && nvram_get_int("stubby_priority") == 2) /* just to be sure */
-#endif
-		) {
-			/* do nothing */
-		}
-		else {
+		if (prefix_nvram_get_int(prefix, "addget", tmp, sizeof(tmp)) && !dns_backend_no_resolv()) {
 			/* add received DNS servers to the static DNS server list */
 			logmsg(LOG_DEBUG, "*** %s: adding received servers (%s) to the static DNS server list", __FUNCTION__, prefix_nvram_get(prefix, "get_dns", tmp, sizeof(tmp)));
 			snprintf(s + strlen(s), sizeof(s) - strlen(s), " %s", prefix_nvram_get(prefix, "get_dns", tmp, sizeof(tmp)));

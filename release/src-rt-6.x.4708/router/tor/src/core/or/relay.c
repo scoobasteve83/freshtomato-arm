@@ -1223,6 +1223,14 @@ resolved_cell_parse(const relay_msg_t *msg, smartlist_t *addresses_out,
       }
       addr = tor_malloc_zero(sizeof(*addr));
       addr->hostname = tor_memdup_nulterm(cp, answer_len);
+      if (! name_is_valid_for_dns(addr->hostname)) {
+        log_fn(LOG_PROTOCOL_WARN, LD_NET,
+               "Invalid hostname %s in RESOLVED_TYPE_HOSTNAME",
+               escaped_safe_str(addr->hostname));
+        tor_free(addr->hostname);
+        tor_free(addr);
+        goto err;
+      }
       cp += answer_len;
       addr->ttl = ntohl(get_uint32(cp));
       cp += 4;
@@ -2904,6 +2912,14 @@ get_total_allocation(void)
   alloc += geoip_client_cache_total_allocation();
   alloc += dns_cache_total_allocation();
   alloc += conflux_get_total_bytes_allocation();
+
+  /* The OR circuits total is an overestimate that can reach SIZE_MAX and so
+   * make sure we don't overflow again here. */
+  const size_t circ_alloc = or_circuit_get_total_allocation();
+  if (alloc > SIZE_MAX - circ_alloc) {
+    return SIZE_MAX;
+  }
+  alloc += circ_alloc;
   return alloc;
 }
 
@@ -3015,6 +3031,11 @@ cell_queues_reclaim_memory(void)
    * the main loop unless we have verified that it is satisfied. */
   mainloop_must_free_memory = false;
   cell_queues_check_reclaim_impl(true);
+  /* The circuits that were just killed are only marked for close: their
+   * memory is still allocated and still accounted for. Free them now so that
+   * the check below, and the next ones, see what was really recovered
+   * instead of requesting another round of cleanup. */
+  circuit_close_all_marked();
   if (get_total_allocation() < get_options()->MaxMemInQueues) {
     mainloop_must_free_memory = false;
   }
@@ -3274,6 +3295,17 @@ channel_flush_from_first_active_circuit, (channel_t *chan, int max))
      * has more than one.
      */
     cell = cell_queue_pop(queue);
+
+    /* Evaluate if the queues are empty for this circuit. Starts with the
+     * n_chan as both origin and or_circuit might have some. */
+    bool circ_queues_empty = (circ->n_chan_cells.n == 0);
+    if (CIRCUIT_IS_ORCIRC(circ)) {
+      /* OR circuit have a p_chan so check that queue. */
+      circ_queues_empty &= (TO_OR_CIRCUIT(circ)->p_chan_cells.n == 0);
+    }
+    if (circ_queues_empty) {
+      circ->last_data_timestamp = monotime_coarse_get_stamp();
+    }
 
     /* Calculate the exact time that this cell has spent in the queue. */
     if (get_options()->CellStatistics ||

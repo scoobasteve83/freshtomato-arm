@@ -307,6 +307,7 @@ static int renew(char *ifname, char *prefix)
 	if (changed_dns) {
 		logmsg(LOG_DEBUG, "*** %s: DNS changed", __FUNCTION__);
 		dns_to_resolv(); /* dynamic update */
+		mwan_dns_rules_refresh(); /* update MultiWAN DNS policy rules */
 	}
 
 	if (changed) { /* changed - part 2 of 2 */
@@ -755,8 +756,10 @@ int dhcp6c_state_main(int argc, char **argv)
 		start_dnsmasq();
 		stop_httpd();
 		start_httpd();
+#ifdef TCONFIG_UPNP
 		stop_upnp();
 		start_upnp();
+#endif /* TCONFIG_UPNP */
 		start_arpbind(); /* refresh static IPv6 neighbor bindings with the new prefix */
 		file_unlock(lock);
 	}

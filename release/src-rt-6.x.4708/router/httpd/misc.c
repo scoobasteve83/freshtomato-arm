@@ -74,7 +74,7 @@ char *js_string(const char *s)
 	if ((buffer = malloc((len * 4) + 1)) != NULL) {
 		b = buffer;
 		while ((c = *s++) != 0) {
-			if ((c == '"') || (c == '\'') || (c == '\\') || (!isprint(c))) {
+			if ((c == '<') || (c == '"') || (c == '\'') || (c == '\\') || (!isprint(c))) {
 				*b++ = '\\';
 				*b++ = 'x';
 				*b++ = hex[c >> 4];
@@ -262,7 +262,9 @@ void asp_psup(int argc, char **argv)
 		/* always */
 		web_printf("\n%sdropbear%s%d%s", isup, c, pidof("dropbear") > 0, e);
 		web_printf("%stelnetd%s%d%s", isup, c, pidof("telnetd") > 0, e);
+#ifdef TCONFIG_UPNP
 		web_printf("%sminiupnpd%s%d%s", isup, c, pidof("miniupnpd") > 0, e);
+#endif /* TCONFIG_UPNP */
 		web_printf("%sdnsmasq%s%d%s", isup, c, pidof("dnsmasq") > 0, e);
 		web_printf("%sqos%s%d%s", isup, c, qos_status(), e);
 		web_printf("%sbwl%s%d%s", isup, c, bwlimit_status(), e);
@@ -1030,13 +1032,15 @@ OUT:
 
 void asp_cgi_get(int argc, char **argv)
 {
-	const char *v;
+	char *v;
 	int i;
 
 	for (i = 0; i < argc; ++i) {
-		v = webcgi_get(argv[i]);
-		if (v)
+		v = js_string(webcgi_get(argv[i]));
+		if (v) {
 			web_puts(v);
+			free(v);
+		}
 	}
 }
 
@@ -1056,24 +1060,7 @@ void asp_time(int argc, char **argv)
 
 void asp_ntp(int argc, char **argv)
 {
-	FILE *file;
-	char line [100];
-
-	if (access("/tmp/ntpd", F_OK) != 0) {
-		web_puts("<span class=\"blinking\">Not Available</span>");
-		return;
-	}
-
-	file = fopen("/tmp/ntpd", "r");
-	if(file == NULL)
-		return;
-
-	while(fgets(line, sizeof(line), file)) {
-		line[strcspn(line, "\n")] = '\0';
-		web_printf("%s\\n \\\n", line);
-	}
-
-	fclose(file);
+	web_putfile("/tmp/ntpd", WOF_JAVASCRIPT);
 }
 
 #ifdef TCONFIG_SDHC
@@ -1410,25 +1397,63 @@ void asp_dnscrypt_presets(int argc, char **argv)
 {
 	FILE *fp;
 	char line[512];
-	char *name1, *dnssec, *logs, *a, *b, *c, *d, *e, *f;
+	char *escaped, *name1, *dnssec, *logs, *a, *b, *c, *d, *e, *f;
 	char comma = ' ';
+	const char *selected = nvram_safe_get("dnscrypt_resolver");
+	const char *path = dnscrypt_list_path();
+	dnscrypt_saved_t saved;
+	int found = 0;
+	int have;
 
-	if (!(fp = fopen("/etc/dnscrypt-resolvers-alt.csv", "r"))) { /* try alternative (ex. newly downloaded) resolvers file first */
-		if (!(fp = fopen("/etc/dnscrypt-resolvers.csv", "r")))
-			return;
+	if (argc == 1 && !strcmp(argv[0], "published")) {
+		unsigned long checked, published;
+		char sep, end;
+
+		/* The updater stores the check time followed by the signed publication time */
+		if (!strcmp(path, DNSCRYPT_LIST_CACHE) && nvram_get_int("dnscrypt_proxy") &&
+		    nvram_get_int("dnscrypt_update") && !nvram_get_int("dnscrypt_manual") &&
+		    pidof("dnscrypt-proxy") > 0 && !f_exists(DNSCRYPT_LIST_CACHE ".tmp") &&
+		    (fp = fopen(DNSCRYPT_LIST_CACHE ".state", "r")) != NULL) {
+			if (fscanf(fp, "%10lu%c%10lu%c", &checked, &sep, &published, &end) == 4 &&
+			    sep == ' ' && end == '\n' && checked && published)
+				web_printf("%lu", published);
+			fclose(fp);
+		}
+		return;
 	}
 
-	fgets(line, sizeof(line), fp); /* header */
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		name1 = dnssec = logs = NULL;
+	have = strcmp(path, DNSCRYPT_LIST_ALT) && dnscrypt_saved(selected, &saved);
 
-		if (((vstrsep(line, ",", &name1, &a, &b, &c, &d, &e, &f, &dnssec, &logs)) < 9) || (!*name1) || (!*dnssec) || (!*logs))
-			continue;
+	if ((fp = fopen(path, "r")) != NULL) {
+		if (fgets(line, sizeof(line), fp)) {
+			while (fgets(line, sizeof(line), fp)) {
+				name1 = dnssec = logs = NULL;
+				if (vstrsep(line, ",", &name1, &a, &b, &c, &d, &e, &f, &dnssec, &logs) < 9 || !name1 || !*name1 || !dnssec || !*dnssec || !logs || !*logs)
+					continue;
 
-		web_printf("%c['%s','%s (DNSSEC:%s NOLOGS:%s)']", comma, name1, name1, dnssec, logs);
-		comma = ',';
+				if (!strcmp(name1, selected)) {
+					found = 1;
+					if (have && !strcmp(path, "/etc/dnscrypt-resolvers.csv")) {
+						dnssec = saved.dnssec;
+						logs = saved.nolog;
+					}
+				}
+				web_printf("%c['%s','%s (DNSSEC:%s NOLOGS:%s)']", comma, name1, name1, dnssec, logs);
+				comma = ',';
+			}
+		}
+		fclose(fp);
 	}
 
-	fclose(fp);
+	if (have && !found)
+		web_printf("%c['%s','%s (DNSSEC:%s NOLOGS:%s) [saved]']", comma, selected, selected, saved.dnssec, saved.nolog);
+	else if (!found && *selected && nvram_get_int("dnscrypt_proxy") && !nvram_get_int("dnscrypt_manual")) {
+		/* Do not silently select the first row on an upgrade from a name-only configuration */
+		escaped = js_string(selected);
+		if (escaped) {
+			web_printf("%c['%s','%s [unavailable]']", comma, escaped, escaped);
+			free(escaped);
+		}
+	}
 }
 #endif

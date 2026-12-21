@@ -148,6 +148,9 @@ extern void kill_switch(_tf_ipt_write ipt_write, _tf_ip6t_write ip6t_write);
 extern void kill_switch(_tf_ipt_write ipt_write);
 #endif
 extern void run_vpn_firewall_scripts(const char *kind);
+extern void kill_switch_discard_staged(void);
+extern void kill_switch_commit(int restore_ok);
+extern void kill_switch_activate(void);
 #endif
 
 /* init.c */
@@ -224,7 +227,11 @@ extern int get_sta_wan_prefix(char *sPrefix, const size_t buf_sz);
 extern void get_wan_info(char *sPrefix);
 extern void mwan_table_add(char *sPrefix);
 extern void mwan_table_del(char *sPrefix);
+extern void mwan_dns_rules_refresh(void);
 extern void mwan_load_balance(void);
+#ifdef TCONFIG_DDNS
+extern int mwan_active_unit(void);
+#endif
 extern int mwan_route_main(int argc, char **argv);
 extern void mwan_state_files(void);
 #ifdef TCONFIG_PPTPD
@@ -299,8 +306,10 @@ extern void stop_adblock(void);
 extern void start_zebra(void);
 extern void stop_zebra(void);
 #endif
+#ifdef TCONFIG_UPNP
 extern void start_upnp(void);
 extern void stop_upnp(void);
+#endif /* TCONFIG_UPNP */
 extern void start_syslog(void);
 extern void stop_syslog(void);
 extern void start_igmp_proxy(void);
@@ -310,11 +319,10 @@ extern void stop_udpxy(void);
 extern void start_httpd(void);
 extern void stop_httpd(void);
 extern void dns_to_resolv(void);
-/* Effective encrypted DNS backend; NVRAM is not modified. */
-#define DNS_BACKEND_NONE 0
-#define DNS_BACKEND_DNSCRYPT 1
-#define DNS_BACKEND_STUBBY 2
-extern int dns_backend_active(void);
+#ifdef TCONFIG_CTRLD
+extern void start_ctrld(void);
+extern void stop_ctrld(void);
+#endif
 #ifdef TCONFIG_STUBBY
 extern void start_stubby(void);
 extern void stop_stubby(void);
@@ -371,8 +379,10 @@ extern void del_ftp_defaults(void);
 extern void add_snmp_defaults(void);
 extern void del_snmp_defaults(void);
 #endif /* TCONFIG_SNMP */
+#ifdef TCONFIG_UPNP
 extern void add_upnp_defaults(void);
 extern void del_upnp_defaults(void);
+#endif /* TCONFIG_UPNP */
 #ifdef TCONFIG_BCMBSD
 extern void add_bsd_defaults(void);
 extern void del_bsd_defaults(void);
@@ -483,6 +493,7 @@ static inline void stop_jffs2(void) { };
 
 /* ddns.c */
 #ifdef TCONFIG_DDNS
+extern void ddns_wan_changed(void);
 extern void start_ddns(void);
 extern void stop_ddns(void);
 extern int ddns_update_main(int argc, char **argv);
@@ -733,5 +744,8 @@ extern const char dmhosts[];
 extern const char dmresolv[];
 extern const char dmipset[];
 extern pid_t pid_dnsmasq;
+#ifdef TCONFIG_CTRLD
+extern pid_t pid_ctrld;
+#endif
 
 #endif /* __RC_H__ */

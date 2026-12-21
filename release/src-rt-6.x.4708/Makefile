@@ -279,10 +279,10 @@ what:
 # KERN_SIZE_OPT
 # USB ("USB"|"")
 # JFFSv1 | NO_JFFS
-# NO_CIFS NO_SAMBA NO_HTTPS NO_ADBLOCK NO_DMZ NO_DMZMAC NO_XXTP NO_L7 NO_L7PAT NO_LIBOPT NO_FTP NO_USBAPP NO_KEYGEN
+# NO_CIFS NO_SAMBA NO_HTTPS NO_ADBLOCK NO_ADVPING NO_UPNP NO_DMZ NO_DMZMAC NO_XXTP NO_L7 NO_L7PAT NO_LIBOPT NO_FTP NO_USBAPP NO_KEYGEN
 # FTPSSL OPENVPN IPV6SUPP EBTABLES NTFS UFSD MEDIASRV BBEXTRAS USBEXTRAS BCM57 SLIM NOCAT NGINX NANO PROXY
-# NFS BTCLIENT BTGUI TR_EXTRAS SNMP HFS UPS DNSCRYPT DNSSEC STUBBY PPTPD TOR TINC IPSEC RAID MICROSD USBAP IPERF
-# KEYGEN HAVEGED CTF BRCM_NAND_JFFS2 MDNS ROAM OPENSSL11 OPENSSL30 WOLFSSL WOLFSSLMIN QRCODE AIO MWAN_MAX BRIDGE_COUNT
+# NFS BTCLIENT BTGUI TR_EXTRAS SNMP HFS UPS DNSCRYPT DNSSEC STUBBY CTRLD PPTPD TOR TINC IPSEC RAID MICROSD USBAP IPERF
+# KEYGEN HAVEGED CTF BRCM_NAND_JFFS2 MDNS ROAM OPENSSL11 OPENSSL30 OPENSSL35 WOLFSSL WOLFSSLMIN QRCODE AIO MWAN_MAX BRIDGE_COUNT
 # NAND NVRAM_64K NVRAM_SIZE
 # ARM-specific options:
 # AC3200 AC5300 BCMSMP BSD BCMFA PROXYSTA DPSTA GRO EXTSW FANCTRL IRQBALANCE
@@ -425,6 +425,14 @@ define RouterOptions
 	if [ "$(NO_ADBLOCK)" = "y" ]; then \
 		config_n TCONFIG_ADBLOCK; \
 	fi; \
+	if [ "$(NO_ADVPING)" = "y" ]; then \
+		config_n TCONFIG_ADVPING; \
+	else \
+		config_y TCONFIG_ADVPING; \
+	fi; \
+	if [ "$(NO_UPNP)" = "y" ]; then \
+		config_n TCONFIG_UPNP; \
+	fi; \
 	if [ "$(NO_DMZ)" = "y" ]; then \
 		config_n TCONFIG_DMZ; \
 	elif [ "$(NO_DMZMAC)" = "y" ]; then \
@@ -512,6 +520,9 @@ define RouterOptions
 	if [ "$(STUBBY)" = "y" ]; then \
 		config_y TCONFIG_STUBBY; \
 	fi; \
+	if [ "$(CTRLD)" = "y" ]; then \
+		config_y TCONFIG_CTRLD; \
+	fi; \
 	if [ "$(NVRAM_64K)" = "y" ]; then \
 		config_y TCONFIG_NVRAM_64K; \
 	fi; \
@@ -575,9 +586,10 @@ define RouterOptions
 	ssl_providers=0; \
 	[ "$(OPENSSL11)" = "y" ] && ssl_providers=$$((ssl_providers + 1)); \
 	[ "$(OPENSSL30)" = "y" ] && ssl_providers=$$((ssl_providers + 1)); \
+	[ "$(OPENSSL35)" = "y" ] && ssl_providers=$$((ssl_providers + 1)); \
 	if [ "$(WOLFSSL)" = "y" ] || [ "$(WOLFSSLMIN)" = "y" ]; then ssl_providers=$$((ssl_providers + 1)); fi; \
 	if [ "$$ssl_providers" -gt 1 ]; then \
-		echo "ERROR: select only one TLS/SSL provider (OPENSSL11, OPENSSL30 or WOLFSSL/WOLFSSLMIN)" >&2; \
+		echo "ERROR: select only one TLS/SSL provider (OPENSSL11, OPENSSL30, OPENSSL35 or WOLFSSL/WOLFSSLMIN)" >&2; \
 		exit 1; \
 	fi; \
 	if [ "$(OPENSSL11)" = "y" ]; then \
@@ -585,6 +597,9 @@ define RouterOptions
 	fi; \
 	if [ "$(OPENSSL30)" = "y" ]; then \
 		config_y TCONFIG_OPENSSL30; \
+	fi; \
+	if [ "$(OPENSSL35)" = "y" ]; then \
+		config_y TCONFIG_OPENSSL35; \
 	fi; \
 	if [ "$(WOLFSSL)" = "y" ]; then \
 		config_y TCONFIG_WOLFSSL; \

@@ -54,10 +54,12 @@
 #ifdef TCONFIG_ADBLOCK
 const char adblockexe[]    = "/usr/sbin/adblock";
 #endif
+#ifdef TCONFIG_UPNP
 const char upnppath[]      = "/etc/upnp";
 const char upnpcfg[]       = "/etc/upnp/config";
 const char upnpcfgalt[]    = "/etc/upnp/config.alt";
 const char upnpcfgcustom[] = "/etc/upnp/config.custom";
+#endif /* TCONFIG_UPNP */
 const char igmpcfg[]       = "/etc/igmp.conf";
 #ifdef TCONFIG_ZEBRA
 const char zebracfg[]      = "/etc/zebra.conf";
@@ -281,6 +283,7 @@ void del_snmp_defaults(void)
 }
 #endif /* TCONFIG_SNMP */
 
+#ifdef TCONFIG_UPNP
 void add_upnp_defaults(void)
 {
 	struct nvram_tuple *t;
@@ -304,6 +307,7 @@ void del_upnp_defaults(void)
 		}
 	}
 }
+#endif /* TCONFIG_UPNP */
 
 #ifdef TCONFIG_BCMBSD
 void add_bsd_defaults(void)
@@ -337,23 +341,10 @@ void restart_firewall(void)
 	start_firewall();
 }
 
-/* Prefer DNSCrypt if both backend flags are set; do not change NVRAM. */
-int dns_backend_active(void)
-{
-#ifdef TCONFIG_DNSCRYPT
-	if (nvram_get_int("dnscrypt_proxy"))
-		return DNS_BACKEND_DNSCRYPT;
-#endif
-#ifdef TCONFIG_STUBBY
-	if (nvram_get_int("stubby_proxy"))
-		return DNS_BACKEND_STUBBY;
-#endif
-	return DNS_BACKEND_NONE;
-}
-
 #ifdef TCONFIG_DNSCRYPT
 static void start_dnscrypt_instance(const char *dnscrypt_local, const char *dnscrypt_resolv)
 {
+	dnscrypt_saved_t saved;
 	char *argv[20];
 	int argc;
 
@@ -370,12 +361,20 @@ static void start_dnscrypt_instance(const char *dnscrypt_local, const char *dnsc
 	argv[argc++] = nvram_safe_get("dnscrypt_log");
 
 	if (nvram_get_int("dnscrypt_manual")) {
+		saved.provider = nvram_safe_get("dnscrypt_provider_name");
+		saved.key = nvram_safe_get("dnscrypt_provider_key");
+		saved.address = nvram_safe_get("dnscrypt_resolver_address");
+	}
+	else if (!strcmp(dnscrypt_resolv, DNSCRYPT_LIST_ALT) || !dnscrypt_saved(nvram_safe_get("dnscrypt_resolver"), &saved))
+		saved.address = NULL;
+
+	if (saved.address) {
 		argv[argc++] = "-N";
-		argv[argc++] = nvram_safe_get("dnscrypt_provider_name");
+		argv[argc++] = saved.provider;
 		argv[argc++] = "-k";
-		argv[argc++] = nvram_safe_get("dnscrypt_provider_key");
+		argv[argc++] = saved.key;
 		argv[argc++] = "-r";
-		argv[argc++] = nvram_safe_get("dnscrypt_resolver_address");
+		argv[argc++] = saved.address;
 	}
 	else {
 		argv[argc++] = "-R";
@@ -396,8 +395,6 @@ static void start_dnscrypt_instance(const char *dnscrypt_local, const char *dnsc
 
 void start_dnscrypt(void)
 {
-	const static char *dnscrypt_resolv = "/etc/dnscrypt-resolvers.csv";
-	const static char *dnscrypt_resolv_alt = "/etc/dnscrypt-resolvers-alt.csv";
 	char dnscrypt_local[30];
 	const char *resolv;
 
@@ -407,7 +404,9 @@ void start_dnscrypt(void)
 	if (serialize_restart("dnscrypt-proxy", 1))
 		return;
 
-	resolv = f_exists(dnscrypt_resolv_alt) ? dnscrypt_resolv_alt : dnscrypt_resolv;
+	resolv = dnscrypt_list_path();
+	if (nvram_get_int("dnscrypt_update") && !nvram_get_int("dnscrypt_manual"))
+		eval("cru", "a", "dnscrypt_update", "7,37 * * * * dnscrypt-update.sh");
 
 	snprintf(dnscrypt_local, sizeof(dnscrypt_local), "127.0.0.1:%s", nvram_safe_get("dnscrypt_port"));
 	start_dnscrypt_instance(dnscrypt_local, resolv);
@@ -425,6 +424,7 @@ void stop_dnscrypt(void)
 	if (serialize_restart("dnscrypt-proxy", 0))
 		return;
 
+	eval("cru", "d", "dnscrypt_update");
 	killall_tk_period_wait("dnscrypt-proxy", 50);
 }
 #endif /* TCONFIG_DNSCRYPT */
@@ -1237,6 +1237,7 @@ void stop_ipv6(void)
 }
 #endif /* TCONFIG_IPV6 */
 
+#ifdef TCONFIG_UPNP
 void start_upnp(void)
 {
 	FILE *f;
@@ -1366,6 +1367,7 @@ void stop_upnp(void)
 	/* clean-up */
 	eval("rm", "-f", (char *)upnpcfg);
 }
+#endif /* TCONFIG_UPNP */
 
 void start_cron(void)
 {
@@ -2042,6 +2044,10 @@ int ntpd_synced_main(int argc, char *argv[])
 		stop_stubby();
 		start_stubby();
 #endif
+#ifdef TCONFIG_CTRLD
+		stop_ctrld();
+		start_ctrld();
+#endif
 #ifdef TCONFIG_DNSSEC
 		if (nvram_get_int("dnssec_enable"))
 			reload_dnsmasq();
@@ -2440,6 +2446,10 @@ void check_services(void)
 
 		if (!nvram_get_int("dnsmasq_norestart"))
 			_check(pid_dnsmasq, "dnsmasq", start_dnsmasq);
+#ifdef TCONFIG_CTRLD
+		if (dns_backend_active() == DNS_BACKEND_CTRLD)
+			_check(pid_ctrld, "ctrld", start_ctrld);
+#endif
 
 		_check(pid_crond, "crond", start_cron);
 		_check(pid_igmp, "igmpproxy", start_igmp_proxy);
@@ -2798,6 +2808,45 @@ static const struct svc_entry *svc_find(const char *name)
 	return NULL;
 }
 
+static void stop_network(void)
+{
+#ifdef TCONFIG_USB
+	stop_nas_services();
+#endif
+#ifdef TCONFIG_PPPRELAY
+	stop_pppoerelay();
+#endif
+	stop_httpd();
+#ifdef TCONFIG_MDNS
+	stop_mdns();
+#endif
+	stop_dnsmasq();
+	stop_nas();
+	stop_wan();
+	stop_arpbind();
+	stop_lan();
+	stop_vlan();
+}
+
+static void start_network(void)
+{
+	start_vlan();
+	start_lan();
+	start_arpbind();
+	start_nas();
+	start_dnsmasq();
+#ifdef TCONFIG_MDNS
+	start_mdns();
+#endif
+	start_httpd();
+	start_wl();
+#ifdef TCONFIG_USB
+	start_nas_services();
+#endif
+	/* last one as ssh, telnet, httpd, samba, etc can fail to load until start_wan_done */
+	start_wan();
+}
+
 static int svc_exec_simple(const struct svc_entry *svc, const char *service, int act_start, int act_stop, int user)
 {
 	const struct svc_op *op;
@@ -2846,41 +2895,10 @@ static int svc_exec_simple(const struct svc_entry *svc, const char *service, int
 			return 1;
 #endif
 		case SVCOP_NET:
-			if (act_stop) {
-#ifdef TCONFIG_USB
-				stop_nas_services();
-#endif
-#ifdef TCONFIG_PPPRELAY
-				stop_pppoerelay();
-#endif
-				stop_httpd();
-#ifdef TCONFIG_MDNS
-				stop_mdns();
-#endif
-				stop_dnsmasq();
-				stop_nas();
-				stop_wan();
-				stop_arpbind();
-				stop_lan();
-				stop_vlan();
-			}
-			if (act_start) {
-				start_vlan();
-				start_lan();
-				start_arpbind();
-				start_nas();
-				start_dnsmasq();
-#ifdef TCONFIG_MDNS
-				start_mdns();
-#endif
-				start_httpd();
-				start_wl();
-#ifdef TCONFIG_USB
-				start_nas_services();
-#endif
-				/* last one as ssh, telnet, httpd, samba, etc can fail to load until start_wan_done */
-				start_wan();
-			}
+			if (act_stop)
+				stop_network();
+			if (act_start)
+				start_network();
 			return 1;
 		case SVCOP_UPGRADE:
 			if (act_start) {
@@ -2913,7 +2931,9 @@ static int svc_exec_simple(const struct svc_entry *svc, const char *service, int
 				killall("rstats", SIGTERM);
 				killall("cstats", SIGTERM);
 				killall("buttons", SIGTERM);
+#ifdef TCONFIG_UPNP
 				stop_upnp();
+#endif /* TCONFIG_UPNP */
 				if (!nvram_get_int("remote_upgrade")) {
 					killall("xl2tpd", SIGTERM);
 					killall("pppd", SIGTERM);
@@ -3070,6 +3090,14 @@ static int svc_exec_simple(const struct svc_entry *svc, const char *service, int
 			}
 			restart_firewall(); /* always restart */
 			return 1;
+#ifdef TCONFIG_CTRLD
+		case SVCOP_CTRLD:
+			if (act_stop)
+				stop_ctrld();
+			if (act_start && !nvram_get_int("g_upgrade"))
+				start_ctrld();
+			return 1;
+#endif
 		case SVCOP_DNSMASQ:
 			if (svc->arg) {
 				if (act_start)
@@ -3081,6 +3109,7 @@ static int svc_exec_simple(const struct svc_entry *svc, const char *service, int
 			if (act_start && !nvram_get_int("g_upgrade")) {
 				dns_to_resolv();
 				start_dnsmasq();
+				mwan_dns_rules_refresh();
 			}
 			return 1;
 		case SVCOP_LOGGING:
@@ -3160,6 +3189,7 @@ static int svc_exec_simple(const struct svc_entry *svc, const char *service, int
 				start_adblock(svc->arg);
 			return 1;
 #endif
+#ifdef TCONFIG_UPNP
 		case SVCOP_UPNP:
 			if (act_stop)
 				stop_upnp();
@@ -3167,6 +3197,7 @@ static int svc_exec_simple(const struct svc_entry *svc, const char *service, int
 			if (act_start)
 				start_upnp();
 			return 1;
+#endif /* TCONFIG_UPNP */
 #ifdef TCONFIG_BT
 		case SVCOP_BITTORRENT:
 			if (act_stop)

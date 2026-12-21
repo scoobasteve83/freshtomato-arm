@@ -124,6 +124,12 @@ extern const char *tomato_shortver;
 
 #define MWAN_MAX		TCONFIG_MWAN_MAX
 
+#if defined(TCONFIG_NVRAM_32K) || defined(TCONFIG_OPTIMIZE_SIZE)
+ #define DDNS_MAX		2
+#else
+ #define DDNS_MAX		4
+#endif
+
 #ifdef TCONFIG_EXTSW
 #define MAX_PORT_ID		5
 #else
@@ -196,6 +202,30 @@ extern int get_wan_phy_port(char *prefix);
 extern int wan_phy_link(char *prefix);
 extern int check_wanup(char *prefix);
 extern long check_wanup_time(char *prefix);
+#ifdef TCONFIG_DNSCRYPT
+#define DNSCRYPT_LIST_ALT	"/etc/dnscrypt-resolvers-alt.csv"
+#define DNSCRYPT_DIR		"/tmp/dnscrypt"
+#define DNSCRYPT_LIST_CACHE	DNSCRYPT_DIR "/dnscrypt-resolvers.csv"
+#define DNSCRYPT_DATA_SIZE	512
+
+typedef struct {
+	char data[DNSCRYPT_DATA_SIZE];
+	char *address, *provider, *key, *dnssec, *nolog;
+} dnscrypt_saved_t;
+
+extern int dnscrypt_cache_ready(void);
+extern const char *dnscrypt_list_path(void);
+extern int dnscrypt_saved(const char *name, dnscrypt_saved_t *s);
+extern int dnscrypt_snapshot(const char *name, char *out);
+#endif
+
+/* Effective encrypted DNS backend; NVRAM is not modified */
+#define DNS_BACKEND_NONE	0
+#define DNS_BACKEND_DNSCRYPT	1
+#define DNS_BACKEND_STUBBY	2
+#define DNS_BACKEND_CTRLD	3
+extern int dns_backend_active(void);
+extern int dns_backend_no_resolv(void);
 extern const dns_list_t *get_dns(char *prefix);
 extern void set_action(int a);
 extern int check_action(void);

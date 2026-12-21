@@ -1,4 +1,150 @@
 
+Changes with nginx 1.31.11                                       09 Dec 2026
+
+    *) Security: use-after-free might occur in a worker process if a
+       subrequest was created while discarding the request body
+       (CVE-2026-137663).
+
+    *) Security: a segmentation fault might occur in a worker process when
+       using TLSv1.3 if a connection switched to the keepalive state with a
+       pending write operation (CVE-2026-141128).
+
+    *) Security: a buffer overflow might occur in a worker process when
+       using the "underscores_in_headers" directive while proxying a
+       specially crafted request to FastCGI, SCGI, or uwsgi backends
+       (CVE-2026-141132).
+
+    *) Security: uninitialized memory of a worker process might be disclosed
+       to a client via the $document_root variable if the "root" or "alias"
+       directives used variables that might contain null characters
+       (CVE-2026-141133).
+       Thanks to memN0ps (Palo Alto Networks Unit 42).
+
+    *) Security: use-after-free might occur in a worker process when using
+       HTTP/3 with OCSP stapling or the "ssl_ocsp" directive
+       (CVE-2026-141135).
+
+    *) Security: a buffer overflow might occur in a worker process while
+       processing a specially crafted mp4 file with the ngx_http_mp4_module
+       (CVE-2026-141138).
+
+    *) Bugfix: a request might be handled incorrectly, if a "root" directive
+       evaluated to an empty value.
+
+    *) Bugfix: in flow control in the ngx_http_v2_module.
+
+    *) Bugfix: a segmentation fault might occur in a worker process when
+       using the $ssl_curve variable with OpenSSL prior to 3.5.0 if no
+       session was established yet.
+
+    *) Bugfix: the "worker_shutdown_timeout" directive might not work during
+       Auth-Wait in the mail proxy module.
+
+    *) Bugfixes and improvements in the resolver.
+
+    *) Bugfixes and improvements in HTTP/3.
+
+
+Changes with nginx 1.31.10                                       23 Nov 2026
+
+    *) Security: when using the "ssl_early_data" directive a client might
+       cause excessive CPU usage (CVE-2026-132779).
+
+    *) Bugfix: nginx might hog CPU if SSL connections to backends were used.
+
+
+Changes with nginx 1.31.9                                        18 Nov 2026
+
+    *) Security: a buffer overflow might occur in a worker process when
+       using the "try_files" and "alias" directives in certain
+       configurations (CVE-2026-125283).
+       Thanks to Marc Luchian and Liviu-Alexandru Bud.
+
+    *) Security: a flow control window overflow in HTTP/2 might allow an
+       attacker to cause a segmentation fault in a worker process, or might
+       have potential other impact (CVE-2026-123007).
+       Thanks to Xint.io.
+
+    *) Security: use-after-free might occur in a worker process when using
+       HTTP/2 if worker_connections were not enough (CVE-2026-123633).
+       Thanks to Albert of Vexera AI.
+
+    *) Security: use-after-free might occur in a worker process when using
+       HTTP/3 if worker_connections were not enough (CVE-2026-121810).
+       Thanks to Xint.io.
+
+    *) Security: use-after-free condition might occur if the "resolver"
+       directive was used and the same name was simultaneously resolved in
+       subrequests, allowing an attacker who is able to trigger name
+       resolution to cause segmentation fault in a worker process, or might
+       have potential other impact (CVE-2026-123634).
+       Thanks to Xint.io.
+
+    *) Security: use-after-free might occur in a worker process in the mail
+       proxy server (CVE-2026-113425).
+       Thanks to Xint.io and Maxim Dounin.
+
+    *) Security: in the stream module, an attacker who is able to complete
+       the SSL handshake synchronously might cause client SSL certificates
+       to be verified using the configuration of the default server rather
+       than the virtual server selected by SNI (CVE-2026-120967).
+       Thanks to CERT.PL.
+
+    *) Security: a segmentation fault might occur in a worker process when
+       using PROXY protocol version 2 with dynamic SSL certificate loading
+       (CVE-2026-120993).
+       Thanks to ruokeqx.
+
+    *) Security: the ngx_stream_ssl_preread_module might interpret malformed
+       ClientHello messages differently than other TLS implementations,
+       which might result in bypassing security restrictions
+       (CVE-2026-123640).
+       Thanks to Vivek Parikh of BreachX Zero Day Labs.
+
+    *) Security: worker processes might get caught in an endless loop while
+       reading the request body over SSL (CVE-2026-118899).
+       Thanks to Maxim Dounin.
+
+    *) Change: now header lines without a colon are rejected.
+       Thanks to Maxim Dounin.
+
+    *) Change: now a request is rejected if the chunked request body
+       contains too much framing overhead.
+       Thanks to jskoetsier.
+
+    *) Bugfix: a buffer overflow might occur in a worker process when using
+       a GeoIP database in the MMDB format containing invalid coordinates.
+       Thanks to Y.Horie.
+
+    *) Bugfix: a request might hang if it was proxied while the request body
+       was being discarded.
+       Thanks to Maxim Dounin.
+
+    *) Bugfix: some values of the QPACK static table were decoded
+       incorrectly when using HTTP/3.
+       Thanks to Nexory.
+
+    *) Bugfix: when using HTTP/2, response trailers might delay data of
+       higher priority streams.
+
+    *) Bugfix: the $cookie_... variables and the ngx_http_userid_module
+       handled the "Cookie" request header line incorrectly if it contained
+       a cookie without a name.
+
+    *) Bugfix: non-cacheable variables in the "index" directive might be
+       evaluated incorrectly.
+       Thanks to Maxim Dounin.
+
+    *) Bugfix: OCSP responses for client certificates with uncommon serial
+       numbers might be cached incorrectly when using the "ssl_ocsp_cache"
+       directive.
+       Thanks to Gyejin Lee of QED Audit.
+
+    *) Bugfix: the control API did not respond to requests with a too long
+       request line.
+       Thanks to Daewoo Choi.
+
+
 Changes with nginx 1.31.8                                        21 Oct 2026
 
     *) Change in internal API: now the JSON parser reports strings with
